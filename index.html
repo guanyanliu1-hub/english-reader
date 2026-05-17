@@ -1,0 +1,466 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1, user-scalable=no, viewport-fit=cover">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+<meta name="apple-mobile-web-app-title" content="英语阅读">
+<title>英语阅读器</title>
+<link rel="apple-touch-icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 180 180'%3E%3Crect width='180' height='180' rx='40' fill='%23007aff'/%3E%3Ctext x='90' y='120' font-size='100' text-anchor='middle' fill='white'%3E📖%3C/text%3E%3C/svg%3E">
+<style>
+* { box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+html, body {
+  margin: 0; padding: 0; height: 100%; overflow: hidden;
+  font-family: -apple-system, BlinkMacSystemFont, 'PingFang SC', 'Helvetica Neue', sans-serif;
+  background: #f3f1ea;
+  -webkit-text-size-adjust: 100%;
+}
+body { display: flex; flex-direction: column; }
+
+#toolbar {
+  display: flex; align-items: center; gap: 8px; padding: 8px 12px;
+  background: #fff; border-bottom: 1px solid #e0e0e0;
+  flex-wrap: wrap; flex-shrink: 0;
+  padding-top: calc(8px + env(safe-area-inset-top));
+}
+#toolbar button {
+  padding: 8px 14px; border: 1px solid #ddd; background: #fff;
+  border-radius: 8px; font-size: 16px; cursor: pointer; min-width: 44px;
+  -webkit-appearance: none;
+}
+#toolbar button:active { background: #eee; }
+#toolbar button:disabled { opacity: 0.4; }
+#file-label {
+  padding: 8px 14px; border: 1px solid #007aff; color: #007aff;
+  border-radius: 8px; font-size: 14px; cursor: pointer; background: #fff;
+}
+#file-label:active { background: #e8f1ff; }
+#file-input { display: none; }
+#page-info { font-size: 14px; min-width: 60px; text-align: center; color: #333; }
+#zoom-label { display: flex; align-items: center; gap: 6px; font-size: 14px; color: #555; }
+#zoom { width: 110px; }
+
+#pdf-container {
+  flex: 1; overflow: auto; padding: 16px;
+  display: flex; justify-content: center; align-items: flex-start;
+  -webkit-overflow-scrolling: touch;
+}
+
+#page-wrapper {
+  position: relative;
+  background: white;
+  box-shadow: 0 2px 12px rgba(0,0,0,0.12);
+}
+
+#pdf-canvas { display: block; }
+
+.textLayer {
+  position: absolute;
+  left: 0; top: 0;
+  overflow: hidden;
+  opacity: 0.2;
+  line-height: 1.0;
+  user-select: text;
+  -webkit-user-select: text;
+}
+.textLayer > span {
+  color: transparent;
+  position: absolute;
+  white-space: pre;
+  cursor: text;
+  transform-origin: 0% 0%;
+}
+.textLayer ::selection { background: rgba(0, 122, 255, 0.35); }
+.textLayer ::-moz-selection { background: rgba(0, 122, 255, 0.35); }
+
+#popup {
+  position: fixed;
+  bottom: 0; left: 0; right: 0;
+  background: white;
+  border-top-left-radius: 16px; border-top-right-radius: 16px;
+  box-shadow: 0 -4px 20px rgba(0,0,0,0.15);
+  max-height: 70vh;
+  overflow-y: auto;
+  padding: 16px 18px;
+  padding-bottom: calc(16px + env(safe-area-inset-bottom));
+  z-index: 1000;
+  transform: translateY(110%);
+  transition: transform 0.28s cubic-bezier(0.32, 0.72, 0, 1);
+  -webkit-overflow-scrolling: touch;
+}
+#popup.show { transform: translateY(0); }
+
+#popup-header {
+  display: flex; align-items: center; justify-content: space-between;
+  margin-bottom: 12px; gap: 10px;
+}
+#popup-word { font-size: 22px; font-weight: 600; color: #111; word-break: break-word; }
+#close-popup {
+  background: #f0f0f0; border: none; font-size: 18px;
+  width: 32px; height: 32px; border-radius: 50%;
+  cursor: pointer; color: #555; flex-shrink: 0;
+  display: flex; align-items: center; justify-content: center;
+}
+#popup-content { font-size: 16px; line-height: 1.6; }
+.translation {
+  font-size: 18px; color: #222; padding: 10px 14px;
+  background: #f5f7ff; border-radius: 10px; margin-bottom: 12px;
+  border-left: 3px solid #007aff;
+}
+.original {
+  color: #888; font-size: 14px; line-height: 1.55;
+  margin-bottom: 12px; padding-left: 10px;
+  border-left: 2px solid #eee;
+}
+.phonetic { color: #666; margin-bottom: 8px; font-size: 15px; }
+.phonetic .play {
+  display: inline-block; margin-left: 10px; cursor: pointer;
+  color: #007aff; user-select: none; padding: 2px 8px;
+  background: #e8f1ff; border-radius: 6px; font-size: 13px;
+}
+.meaning { margin: 10px 0; padding-bottom: 6px; }
+.pos {
+  display: inline-block;
+  color: #007aff; font-style: italic; margin-right: 6px;
+  font-size: 13px; background: #e8f1ff;
+  padding: 2px 8px; border-radius: 4px;
+}
+.def { color: #333; margin: 4px 0; }
+.example {
+  color: #888; font-size: 14px; margin-top: 4px;
+  padding-left: 12px; border-left: 2px solid #eee; font-style: italic;
+}
+.loading { color: #999; font-style: italic; padding: 8px 0; }
+.error { color: #c33; padding: 8px 0; }
+.source { color: #aaa; font-size: 12px; margin-top: 10px; text-align: right; }
+
+#welcome {
+  text-align: center; padding: 40px 20px; color: #666; max-width: 480px;
+}
+#welcome h1 { color: #333; margin: 0 0 10px; font-size: 26px; }
+#welcome > p { line-height: 1.6; margin: 6px 0; }
+.tip {
+  text-align: left; background: white;
+  padding: 18px 22px; border-radius: 14px; margin-top: 24px;
+  box-shadow: 0 2px 10px rgba(0,0,0,0.06);
+  line-height: 2;
+}
+.tip b { color: #007aff; }
+</style>
+</head>
+<body>
+
+<div id="toolbar">
+  <label id="file-label" for="file-input">📂 打开 PDF</label>
+  <input type="file" id="file-input" accept="application/pdf">
+  <button id="prev" disabled>←</button>
+  <span id="page-info">- / -</span>
+  <button id="next" disabled>→</button>
+  <label id="zoom-label">字号 <input type="range" id="zoom" min="0.6" max="3" step="0.1" value="1.4"></label>
+</div>
+
+<div id="pdf-container">
+  <div id="welcome">
+    <h1>📖 英语阅读器</h1>
+    <p>点击上面「打开 PDF」选个英文 PDF 开始阅读</p>
+    <div class="tip">
+      <b>💡 怎么用：</b><br>
+      • 点单词 → 弹出释义、中文、发音<br>
+      • 长按 + 拖动选中一段 → 翻译整段<br>
+      • 拖「字号」滑块 → 调大调小<br>
+      • 翻页用 ← → 按钮
+    </div>
+  </div>
+  <div id="page-wrapper" style="display:none">
+    <canvas id="pdf-canvas"></canvas>
+    <div id="text-layer" class="textLayer"></div>
+  </div>
+</div>
+
+<div id="popup">
+  <div id="popup-header">
+    <div id="popup-word"></div>
+    <button id="close-popup">✕</button>
+  </div>
+  <div id="popup-content"></div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.min.js"></script>
+<script>
+const pdfjsLib = window['pdfjs-dist/build/pdf'];
+pdfjsLib.GlobalWorkerOptions.workerSrc =
+  'https://cdn.jsdelivr.net/npm/pdfjs-dist@3.11.174/build/pdf.worker.min.js';
+
+const state = {
+  pdf: null,
+  pageNum: 1,
+  zoom: 1.4,
+  rendering: false,
+  pendingPage: null,
+};
+const $ = id => document.getElementById(id);
+
+// ===== 文件加载 =====
+$('file-input').addEventListener('change', async (e) => {
+  const file = e.target.files[0];
+  if (!file) return;
+  try {
+    const buf = await file.arrayBuffer();
+    const pdf = await pdfjsLib.getDocument({ data: buf }).promise;
+    state.pdf = pdf;
+    state.pageNum = 1;
+    $('welcome').style.display = 'none';
+    $('page-wrapper').style.display = 'block';
+    $('prev').disabled = false;
+    $('next').disabled = false;
+    await renderPage(1);
+  } catch (err) {
+    alert('打开 PDF 失败：' + err.message);
+  }
+});
+
+// ===== 翻页 =====
+$('prev').onclick = () => goPage(state.pageNum - 1);
+$('next').onclick = () => goPage(state.pageNum + 1);
+function goPage(n) {
+  if (!state.pdf || n < 1 || n > state.pdf.numPages) return;
+  state.pageNum = n;
+  renderPage(n);
+  $('pdf-container').scrollTop = 0;
+}
+
+// ===== 字号 =====
+let zoomTimer = null;
+$('zoom').addEventListener('input', (e) => {
+  state.zoom = parseFloat(e.target.value);
+  clearTimeout(zoomTimer);
+  zoomTimer = setTimeout(() => {
+    if (state.pdf) renderPage(state.pageNum);
+  }, 150);
+});
+
+// ===== 渲染页面 =====
+async function renderPage(num) {
+  if (state.rendering) { state.pendingPage = num; return; }
+  state.rendering = true;
+
+  try {
+    const page = await state.pdf.getPage(num);
+    const dpr = window.devicePixelRatio || 1;
+    const renderViewport = page.getViewport({ scale: state.zoom * dpr });
+    const displayViewport = page.getViewport({ scale: state.zoom });
+
+    const canvas = $('pdf-canvas');
+    const ctx = canvas.getContext('2d');
+    canvas.width = renderViewport.width;
+    canvas.height = renderViewport.height;
+    canvas.style.width = displayViewport.width + 'px';
+    canvas.style.height = displayViewport.height + 'px';
+
+    $('page-wrapper').style.width = displayViewport.width + 'px';
+    $('page-wrapper').style.height = displayViewport.height + 'px';
+
+    await page.render({ canvasContext: ctx, viewport: renderViewport }).promise;
+
+    const textLayer = $('text-layer');
+    textLayer.innerHTML = '';
+    textLayer.style.width = displayViewport.width + 'px';
+    textLayer.style.height = displayViewport.height + 'px';
+    textLayer.style.setProperty('--scale-factor', state.zoom);
+
+    const textContent = await page.getTextContent();
+    await pdfjsLib.renderTextLayer({
+      textContentSource: textContent,
+      container: textLayer,
+      viewport: displayViewport,
+    }).promise;
+
+    $('page-info').textContent = `${num} / ${state.pdf.numPages}`;
+  } catch (err) {
+    console.error('渲染失败：', err);
+  } finally {
+    state.rendering = false;
+    if (state.pendingPage !== null) {
+      const p = state.pendingPage;
+      state.pendingPage = null;
+      renderPage(p);
+    }
+  }
+}
+
+// ===== 交互：点单词 / 选中段落 =====
+let lastTapEvent = null;
+
+$('text-layer').addEventListener('mouseup', (e) => {
+  lastTapEvent = e;
+  setTimeout(() => handleSelection(e), 30);
+});
+
+$('text-layer').addEventListener('touchend', (e) => {
+  lastTapEvent = e;
+  setTimeout(() => handleSelection(e), 80);
+}, { passive: true });
+
+function handleSelection(event) {
+  const selection = window.getSelection();
+  const text = selection ? selection.toString().trim() : '';
+
+  if (text && text.length > 0) {
+    const isWord = /^[a-zA-Z][a-zA-Z'-]*$/.test(text);
+    if (isWord) {
+      showWord(text);
+    } else if (text.length <= 800) {
+      showParagraph(text);
+    } else {
+      showParagraph(text.slice(0, 800));
+    }
+    return;
+  }
+
+  const word = getWordAtPoint(event);
+  if (word) showWord(word);
+}
+
+function getWordAtPoint(event) {
+  let x, y;
+  if (event.changedTouches && event.changedTouches[0]) {
+    x = event.changedTouches[0].clientX;
+    y = event.changedTouches[0].clientY;
+  } else {
+    x = event.clientX; y = event.clientY;
+  }
+  if (x == null || y == null) return null;
+
+  let range = null;
+  if (document.caretRangeFromPoint) {
+    range = document.caretRangeFromPoint(x, y);
+  } else if (document.caretPositionFromPoint) {
+    const pos = document.caretPositionFromPoint(x, y);
+    if (pos) {
+      range = document.createRange();
+      range.setStart(pos.offsetNode, pos.offset);
+      range.setEnd(pos.offsetNode, pos.offset);
+    }
+  }
+  if (!range) return null;
+
+  const node = range.startContainer;
+  if (node.nodeType !== Node.TEXT_NODE) return null;
+
+  const text = node.textContent;
+  let start = range.startOffset, end = range.startOffset;
+  const isWordChar = c => /[a-zA-Z'-]/.test(c);
+  while (start > 0 && isWordChar(text[start - 1])) start--;
+  while (end < text.length && isWordChar(text[end])) end++;
+  const word = text.slice(start, end);
+  if (!/^[a-zA-Z][a-zA-Z'-]*$/.test(word)) return null;
+  return word;
+}
+
+// ===== 弹窗 =====
+$('close-popup').onclick = () => $('popup').classList.remove('show');
+
+async function showWord(word) {
+  word = word.toLowerCase().replace(/^['-]+|['-]+$/g, '');
+  if (!word) return;
+
+  $('popup-word').textContent = word;
+  $('popup-content').innerHTML = '<div class="loading">查询中…</div>';
+  $('popup').classList.add('show');
+
+  const [transRes, dictRes] = await Promise.allSettled([
+    translate(word),
+    lookupDictionary(word),
+  ]);
+
+  let html = '';
+  if (transRes.status === 'fulfilled' && transRes.value) {
+    html += `<div class="translation">${escapeHtml(transRes.value)}</div>`;
+  }
+
+  if (dictRes.status === 'fulfilled' && dictRes.value) {
+    const d = dictRes.value;
+    if (d.phonetic || d.audio) {
+      html += `<div class="phonetic">${escapeHtml(d.phonetic || '')}`;
+      if (d.audio) {
+        const safeAudio = d.audio.replace(/'/g, "\\'");
+        html += `<span class="play" onclick="playAudio('${safeAudio}')">🔊 发音</span>`;
+      }
+      html += `</div>`;
+    }
+    d.meanings.forEach(m => {
+      html += `<div class="meaning"><span class="pos">${escapeHtml(m.partOfSpeech)}</span>`;
+      m.definitions.slice(0, 2).forEach(def => {
+        html += `<div class="def">${escapeHtml(def.definition)}</div>`;
+        if (def.example) html += `<div class="example">"${escapeHtml(def.example)}"</div>`;
+      });
+      html += `</div>`;
+    });
+  }
+
+  if (!html) {
+    html = '<div class="error">未找到结果，可能不是常见单词。</div>';
+  } else if (dictRes.status !== 'fulfilled' || !dictRes.value) {
+    html += '<div class="source">（无英文词典数据）</div>';
+  }
+  $('popup-content').innerHTML = html;
+}
+
+async function showParagraph(text) {
+  $('popup-word').textContent = '段落翻译';
+  $('popup-content').innerHTML =
+    `<div class="original">${escapeHtml(text)}</div>` +
+    '<div class="loading">翻译中…</div>';
+  $('popup').classList.add('show');
+
+  try {
+    const result = await translate(text);
+    $('popup-content').innerHTML =
+      `<div class="original">${escapeHtml(text)}</div>` +
+      `<div class="translation">${escapeHtml(result)}</div>`;
+  } catch (err) {
+    $('popup-content').innerHTML =
+      `<div class="original">${escapeHtml(text)}</div>` +
+      `<div class="error">翻译失败：${escapeHtml(err.message)}</div>`;
+  }
+}
+
+window.playAudio = (url) => {
+  try { new Audio(url).play(); } catch (e) { console.warn(e); }
+};
+
+// ===== API 调用 =====
+async function translate(text) {
+  const url = `https://api.mymemory.translated.net/get?q=${encodeURIComponent(text)}&langpair=en|zh-CN`;
+  const resp = await fetch(url);
+  if (!resp.ok) throw new Error('翻译服务无响应 (' + resp.status + ')');
+  const data = await resp.json();
+  const t = data.responseData && data.responseData.translatedText;
+  if (!t) throw new Error('返回为空');
+  return t;
+}
+
+async function lookupDictionary(word) {
+  const url = `https://api.dictionaryapi.dev/api/v2/entries/en/${encodeURIComponent(word)}`;
+  const resp = await fetch(url);
+  if (!resp.ok) return null;
+  const data = await resp.json();
+  if (!Array.isArray(data) || !data[0]) return null;
+  const entry = data[0];
+  const audio = entry.phonetics && entry.phonetics.find(p => p.audio);
+  return {
+    phonetic: entry.phonetic || (entry.phonetics && entry.phonetics.find(p => p.text) || {}).text || '',
+    audio: audio ? audio.audio : '',
+    meanings: entry.meanings || [],
+  };
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c])
+  );
+}
+</script>
+</body>
+</html>
